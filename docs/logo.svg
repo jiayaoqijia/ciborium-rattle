@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144" role="img" aria-labelledby="title">
+  <title id="title">A CBOR header followed by three untouched bytes</title>
+  <rect width="144" height="144" rx="32" fill="#122945"/>
+  <rect x="17" y="52" width="24" height="40" rx="5" fill="#ffc876"/>
+  <g fill="#f5fbff">
+    <rect x="46" y="52" width="24" height="40" rx="5"/>
+    <rect x="75" y="52" width="24" height="40" rx="5"/>
+    <rect x="104" y="52" width="24" height="40" rx="5"/>
+  </g>
+  <path d="M29 42V24M17 32L29 44L41 32M49 103V112H125V103" stroke="#69e7c1"
+        fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

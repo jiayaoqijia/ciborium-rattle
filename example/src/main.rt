@@ -1,0 +1,29 @@
+// Copyright 2026 The ciborium-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+#![targets("x86_64-linux")]
+
+use ciborium_ll::{Header, push, pull};
+ghost { from Rattle.ciborium_ll.specs use valid };
+
+/// Encode a header and recover it in front of any suffix.
+#[total]
+pub fn recover(h: Header, suffix: &[u8]) -> Option<Header>
+    ensures { result ≡ cond (valid h) (Some h) None }
+{
+    let mut wire = push(h)?;
+    wire.extend_from_slice(suffix);
+    let (decoded, _) = pull(wire.as_slice())?;
+    Some(decoded)
+}
+
+#[unconfined]
+fn main() {
+    let h = Header { major: 2, form: 0, argument: 3 };
+    let body = b"abc";
+    assert!(recover(h, body).unwrap() == h);
+    let (header, rest) = pull(b"\x43abc").unwrap();
+    assert!(header == h);
+    assert!(rest == body);
+    println!("byte string, length {}", header.argument);
+}

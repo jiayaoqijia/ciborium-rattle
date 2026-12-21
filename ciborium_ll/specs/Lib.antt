@@ -1,0 +1,61 @@
+-- Copyright 2026 The ciborium-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- RFC 8949 sections 3.1 to 3.3, one header and its untouched suffix.
+pub mod Laws
+pub from Rattle.ciborium_ll.types use Header
+pub from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take, true, ℕ,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌||◌
+
+abbrev pub Bytes : Type 0
+Bytes = List ℕ
+
+-- (major type, form, argument). Form 0 is an ordinary argument, 1 is
+-- indefinite length or break, and 2, 4, 8 are raw floating-point widths.
+
+abbrev pub indefinite : ℕ → Bool
+indefinite m = (leb 2 m && leb m 5) || eqb m 7
+
+abbrev pub simple : ℕ → Bool
+simple n = ltb n 24 || (leb 32 n && ltb n 256)
+
+abbrev pub fits : ℕ → ℕ → Bool
+fits k n = (eqb k 2 && ltb n (2 ^ 16)) || (eqb k 4 && ltb n (2 ^ 32)) || eqb k 8
+
+abbrev pub valid : Header → Bool
+valid h =
+    cond (eqb h.form 0) (ltb h.major 7 || (eqb h.major 7 && simple h.argument))
+    (cond (eqb h.form 1) (indefinite h.major && eqb h.argument 0) (eqb h.major 7 && fits h.form h.argument))
+
+-- Additional information and argument width in bytes.
+abbrev pub info : Header → ℕ
+info h =
+    cond (eqb h.form 1) 31
+    (cond (eqb h.form 2) 25 (cond (eqb h.form 4) 26 (cond (eqb h.form 8) 27
+    (cond (ltb h.argument 24) h.argument (cond (ltb h.argument 256) 24
+    (cond (ltb h.argument (2 ^ 16)) 25 (cond (ltb h.argument (2 ^ 32)) 26 27)))))))
+
+abbrev pub width : ℕ → ℕ
+width a = cond (eqb a 24) 1 (cond (eqb a 25) 2 (cond (eqb a 26) 4 (cond (eqb a 27) 8 0)))
+
+abbrev pub wire : Header → Bytes
+wire h = (h.major * 32 + info h) ∷ big_endian (width (info h)) h.argument
+
+abbrev pub kind : ℕ → ℕ → ℕ
+kind m a = cond (eqb a 31) 1 (cond (eqb m 7 && leb 25 a) (width a) 0)
+
+abbrev pub argument : ℕ → Bytes → ℕ
+argument a bs = cond (ltb a 24) a (of_big_endian (take (width a) bs))
+
+abbrev pub parse : ℕ → ℕ → Bytes → Option (Header × Bytes)
+parse m a bs =
+    let h : Header = record { major = m; form = kind m a; argument = argument a bs } in
+    cond ((leb a 27 || eqb a 31) && leb (width a) (length bs) &&
+          not (eqb m 7 && eqb a 24 && ltb h.argument 32) && valid h)
+         (Some (h, drop (width a) bs)) None
+
+abbrev pub decode : Bytes → Option (Header × Bytes)
+decode [] = None
+decode (b ∷ bs) = parse (b / 32) (b % 32) bs

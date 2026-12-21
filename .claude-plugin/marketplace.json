@@ -1,0 +1,15 @@
+{
+  "name": "ciborium-rattle",
+  "owner": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "description": "Encode and decode CBOR headers with a checked suffix preservation theorem in Rattle.",
+  "plugins": [
+    {
+      "name": "ciborium-rattle",
+      "source": "./",
+      "description": "Encode and decode CBOR headers with a checked suffix preservation theorem in Rattle."
+    }
+  ]
+}

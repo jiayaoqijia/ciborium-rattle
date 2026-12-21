@@ -1,0 +1,9 @@
+[package]
+name = "ciborium-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+ciborium-ll = { version = "=0.2.2", features = ["std"] }

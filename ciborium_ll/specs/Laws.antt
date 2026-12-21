@@ -1,0 +1,39 @@
+-- Copyright 2026 The ciborium-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use
+    Some, true, refl, ℕ, ◌*◌, ◌++◌, ◌+◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌
+from Rattle.ciborium_ll.specs use
+    Bytes, Header, big_endian, of_big_endian, valid, width, info, wire, parse, decode
+from std.Path use ◌∙◌
+
+pub one : (n : ℕ) → n < 256 → of_big_endian (big_endian 1 n) ≡ n
+one n ok = omega only ok
+
+pub two : (n : ℕ) → n < 2 ^ 16 → of_big_endian (big_endian 2 n) ≡ n
+two n ok = omega only ok
+
+pub four : (n : ℕ) → n < 2 ^ 32 → of_big_endian (big_endian 4 n) ≡ n
+four n ok = omega only ok
+
+pub eight : (n : ℕ) → n < 2 ^ 64 → of_big_endian (big_endian 8 n) ≡ n
+eight n ok = omega only ok
+
+pub initial : (m a : ℕ) (bs : Bytes) → a < 32 →
+    decode ((m * 32 + a) ∷ bs) ≡ parse m a bs
+initial m a bs small = grind (small)
+
+pub bound : (h : Header) → info h < 32
+bound h = grind
+
+pub body : (h : Header) (a : ℕ) (xs : Bytes) →
+    valid h ≡ true → h.argument < 2 ^ 64 → a ≡ info h →
+    parse h.major a (big_endian (width a) h.argument ++ xs) ≡ Some (h, xs)
+body h a xs ok fit eq = grind (ok, fit, eq, one h.argument, two h.argument, four h.argument, eight h.argument fit)
+
+-- The law quantifies over the complete suffix, including any following body data.
+pub readback : (h : Header) (xs : Bytes) → valid h ≡ true → h.argument < 2 ^ 64 →
+    decode (wire h ++ xs) ≡ Some (h, xs)
+readback h xs ok fit =
+    initial h.major (info h) (big_endian (width (info h)) h.argument ++ xs) (bound h)
+    ∙ body h (info h) xs ok fit refl

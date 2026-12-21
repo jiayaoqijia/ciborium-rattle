@@ -1,0 +1,142 @@
+// Copyright 2026 The ciborium-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Slice-based CBOR header codec. Bodies and float conversions belong to callers.
+#![targets("x86_64-linux")]
+#![total]
+
+use core::slice::copy_chunk_at;
+
+/// Major type 0..7, form and argument. Form 0 carries an integer argument,
+/// 1 is indefinite or break, and 2/4/8 carry raw floating-point bits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Header {
+    pub major: u8,
+    pub form: u8,
+    pub argument: u64,
+}
+
+
+fn fits(k: u8, n: u64) -> bool
+    ensures { result ≡ specs.fits k n }
+{
+    (k == 2 && n < 65536) || (k == 4 && n < 4294967296) || k == 8
+}
+
+impl Header {
+    pub fn is_valid(self) -> bool
+        ensures { result ≡ specs.valid self }
+    {
+        let m = self.major;
+        let n = self.argument;
+        if self.form == 0 {
+            return m < 7 || (m == 7 && (n < 24 || (n >= 32 && n < 256)));
+        }
+        if self.form == 1 {
+            return ((m >= 2 && m <= 5) || m == 7) && n == 0;
+        }
+        m == 7 && fits(self.form, n)
+    }
+}
+
+fn info(h: Header) -> u8
+    ensures { result ≡ specs.info h }
+    ensures bound { result < 32 }
+{
+    if h.form == 1 { return 31; }
+    if h.form == 2 { return 25; }
+    if h.form == 4 { return 26; }
+    if h.form == 8 { return 27; }
+    if h.argument < 24 { return h.argument as u8; }
+    if h.argument < 256 { return 24; }
+    if h.argument < 65536 { return 25; }
+    if h.argument < 4294967296 { return 26; }
+    27
+}
+
+fn width(a: u8) -> usize
+    ensures { result ≡ specs.width a }
+{
+    if a == 24 { return 1; }
+    if a == 25 { return 2; }
+    if a == 26 { return 4; }
+    if a == 27 { return 8; }
+    0
+}
+
+/// Encode a single header in the shortest width for its argument.
+/// Floating-point headers retain the supplied precision and bits.
+pub fn push(h: Header) -> Option<Vec<u8>>
+    ensures {
+        elim result [
+          | Some bytes ↦ (specs.valid h ≡ true) × (bytes ≡ specs.wire h)
+          | None ↦ specs.valid h ≡ false
+        ]
+    }
+{
+    if !h.is_valid() { return None; }
+    let a = info(h);
+    let mut out = Vec::new();
+    out.push(h.major * 32 + a);
+    if a == 24 {
+        out.push(h.argument as u8);
+    } else if a == 25 {
+        out.extend_from_slice(&(h.argument as u16).to_be_bytes());
+    } else if a == 26 {
+        out.extend_from_slice(&(h.argument as u32).to_be_bytes());
+    } else if a == 27 {
+        out.extend_from_slice(&h.argument.to_be_bytes());
+    }
+    Some(out)
+}
+
+fn argument(a: u8, bytes: &[u8]) -> u64
+    requires { specs.width a ≤ length bytes.now }
+    ensures { result ≡ specs.argument a bytes.now }
+{
+    if a < 24 { return a as u64; }
+    if a == 24 { return bytes[0] as u64; }
+    if a == 25 { return u16::from_be_bytes(copy_chunk_at::<u8, 2>(bytes, 0)) as u64; }
+    if a == 26 { return u32::from_be_bytes(copy_chunk_at::<u8, 4>(bytes, 0)) as u64; }
+    if a == 27 { return u64::from_be_bytes(copy_chunk_at::<u8, 8>(bytes, 0)); }
+    0
+}
+
+fn kind(m: u8, a: u8) -> u8
+    ensures { result ≡ specs.kind m a }
+{
+    if a == 31 { return 1; }
+    if m == 7 && a >= 25 { return width(a) as u8; }
+    0
+}
+
+fn parse(m: u8, a: u8, bytes: &[u8]) -> Option<(Header, &[u8])>
+    ensures {
+        elim result [
+          | Some pair ↦ specs.parse m a bytes.now ≡ Some (pair.0, pair.1.now)
+          | None ↦ specs.parse m a bytes.now ≡ None
+        ]
+    }
+{
+    if a > 27 && a != 31 { return None; }
+    let size = width(a);
+    if size > bytes.len() { return None; }
+    let n = argument(a, bytes);
+    if m == 7 && a == 24 && n < 32 { return None; }
+    let h = Header { major: m, form: kind(m, a), argument: n };
+    if !h.is_valid() { return None; }
+    Some((h, bytes.split_at(size).1))
+}
+
+/// Read one header. The suffix can include any bytes, including an incomplete body.
+pub fn pull(input: &[u8]) -> Option<(Header, &[u8])>
+    ensures {
+        elim result [
+          | Some pair ↦ specs.decode input.now ≡ Some (pair.0, pair.1.now)
+          | None ↦ specs.decode input.now ≡ None
+        ]
+    }
+{
+    let (first, bytes) = input.split_first()?;
+    parse(*first / 32, *first % 32, bytes)
+}
